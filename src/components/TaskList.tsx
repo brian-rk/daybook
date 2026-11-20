@@ -1,0 +1,80 @@
+import { useState, type DragEvent } from 'react'
+import type { Task, TaskGroup } from '../types'
+import { TaskItem, type DragHandlers } from './TaskItem'
+
+interface Props {
+  groups: TaskGroup[]
+  today: string
+  onToggle: (id: string) => void
+  onDelete: (id: string) => void
+  onUpdate: (id: string, patch: Partial<Task>) => void
+  onMove: (dragId: string, targetId: string, position: 'before' | 'after') => void
+  onTagClick: (tag: string) => void
+}
+
+interface DropTarget {
+  id: string
+  position: 'before' | 'after'
+}
+
+export function TaskList({ groups, today, onToggle, onDelete, onUpdate, onMove, onTagClick }: Props) {
+  const [dragId, setDragId] = useState<string | null>(null)
+  const [target, setTarget] = useState<DropTarget | null>(null)
+
+  const drag: DragHandlers = {
+    onDragStart: (id) => setDragId(id),
+    onDragEnd: () => {
+      setDragId(null)
+      setTarget(null)
+    },
+    onDragOver: (e: DragEvent<HTMLLIElement>, id: string) => {
+      if (!dragId) return
+      e.preventDefault()
+      e.dataTransfer.dropEffect = 'move'
+      if (id === dragId) {
+        if (target) setTarget(null)
+        return
+      }
+      const rect = e.currentTarget.getBoundingClientRect()
+      const position = e.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
+      if (target?.id !== id || target.position !== position) setTarget({ id, position })
+    },
+    onDrop: (e) => {
+      e.preventDefault()
+      if (dragId && target) onMove(dragId, target.id, target.position)
+      setDragId(null)
+      setTarget(null)
+    },
+  }
+
+  return (
+    <div className="groups">
+      {groups.map((group) => (
+        <section key={group.key} className="group" aria-label={group.label}>
+          {group.label && (
+            <h2 className={`group-head${group.tone ? ` tone-${group.tone}` : ''}`}>
+              {group.label}
+              <span className="group-count">{group.tasks.length}</span>
+            </h2>
+          )}
+          <ul className="rows">
+            {group.tasks.map((task) => (
+              <TaskItem
+                key={task.id}
+                task={task}
+                today={today}
+                drag={drag}
+                isDragging={dragId === task.id}
+                dropPosition={target?.id === task.id ? target.position : undefined}
+                onToggle={onToggle}
+                onDelete={onDelete}
+                onUpdate={onUpdate}
+                onTagClick={onTagClick}
+              />
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  )
+}
