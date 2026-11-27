@@ -1,8 +1,9 @@
 import { useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent } from 'react'
-import { CalendarBlank, Check, DotsSixVertical, Hash, SunHorizon, Trash } from '@phosphor-icons/react'
+import { ArrowsClockwise, CalendarBlank, Check, DotsSixVertical, Hash, SunHorizon, Trash } from '@phosphor-icons/react'
 import type { Priority, Task } from '../types'
 import { addDays, describeDue, fromKey, toKey } from '../lib/dates'
 import { focusNeighbour } from '../lib/rows'
+import { describeRepeat } from '../lib/repeat'
 import { PRIORITY_LABELS } from '../lib/priority'
 import { PriorityBars } from './PriorityBars'
 
@@ -22,6 +23,7 @@ interface Props {
   onToggle: (id: string) => void
   onDelete: (id: string) => void
   onSnooze: (id: string) => void
+  onStopRepeat: (id: string) => void
   onUpdate: (id: string, patch: Partial<Task>) => void
   onTagClick: (tag: string) => void
 }
@@ -37,6 +39,7 @@ export function TaskItem({
   onToggle,
   onDelete,
   onSnooze,
+  onStopRepeat,
   onUpdate,
   onTagClick,
 }: Props) {
@@ -157,7 +160,7 @@ export function TaskItem({
           </p>
         )}
 
-        {(due || task.tag || task.priority > 0) && (
+        {(due || task.tag || task.repeat || task.priority > 0) && (
           <div className="row-meta">
             {task.priority > 0 && (
               <span className="meta-priority" data-p={task.priority}>
@@ -170,6 +173,22 @@ export function TaskItem({
                 <CalendarBlank /> {due.label}
               </span>
             )}
+            {task.repeat &&
+              (task.done ? (
+                <span className="meta-repeat">
+                  <ArrowsClockwise /> {describeRepeat(task.repeat, task.due)}
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  className="meta-repeat"
+                  onClick={() => onStopRepeat(task.id)}
+                  title="Stop repeating"
+                  aria-label={`Repeats ${describeRepeat(task.repeat, task.due).toLowerCase()}. Stop repeating`}
+                >
+                  <ArrowsClockwise /> {describeRepeat(task.repeat, task.due)}
+                </button>
+              ))}
             {task.tag && (
               <button type="button" className="meta-tag" onClick={() => onTagClick(task.tag!)}>
                 <Hash />

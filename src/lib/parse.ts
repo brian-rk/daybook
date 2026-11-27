@@ -1,4 +1,4 @@
-import type { Priority } from '../types'
+import type { Priority, Repeat } from '../types'
 import { addDays, toKey } from './dates'
 
 export interface ParsedTask {
@@ -6,6 +6,7 @@ export interface ParsedTask {
   due?: string
   priority: Priority
   tag?: string
+  repeat?: Repeat
 }
 
 type DateRule = [RegExp, (m: RegExpMatchArray, now: Date) => Date | null]
@@ -63,6 +64,41 @@ const DATE_RULES: DateRule[] = [
   ],
 ]
 
+type RepeatRule = [RegExp, (m: RegExpMatchArray, now: Date) => { repeat: Repeat; due?: Date }]
+
+const UNIT = String.raw`(d|days?|w|wks?|weeks?|m|mos?|months?)`
+const unitOf = (u: string): Repeat['unit'] => (u[0].toLowerCase() === 'd' ? 'day' : u[0].toLowerCase() === 'w' ? 'week' : 'month')
+
+// Checked before dates, so "every mon" isn't read as a one-off Monday.
+const REPEAT_RULES: RepeatRule[] = [
+  [
+    new RegExp(String.raw`(?:^|\s)every\s+(\d{1,2})\s*${UNIT}${END}`, 'i'),
+    (m) => ({ repeat: { unit: unitOf(m[2]), every: Math.max(1, Number(m[1])) } }),
+  ],
+  [
+    new RegExp(String.raw`(?:^|\s)every\s+other\s+(day|week|month)${END}`, 'i'),
+    (m) => ({ repeat: { unit: unitOf(m[1]), every: 2 } }),
+  ],
+  [new RegExp(String.raw`(?:^|\s)(?:every\s*day|daily)${END}`, 'i'), () => ({ repeat: { unit: 'day', every: 1 } })],
+  [
+    new RegExp(String.raw`(?:^|\s)(?:every\s+weekday|weekdays)${END}`, 'i'),
+    () => ({ repeat: { unit: 'weekday', every: 1 } }),
+  ],
+  [new RegExp(String.raw`(?:^|\s)(?:every\s+week|weekly)${END}`, 'i'), () => ({ repeat: { unit: 'week', every: 1 } })],
+  [new RegExp(String.raw`(?:^|\s)(?:every\s+month|monthly)${END}`, 'i'), () => ({ repeat: { unit: 'month', every: 1 } })],
+  [
+    new RegExp(
+      String.raw`(?:^|\s)every\s+(sun(?:day)?|mon(?:day)?|tue(?:s|sday)?|wed(?:nesday)?|thu(?:r|rs|rsday)?|fri(?:day)?|sat(?:urday)?)${END}`,
+      'i',
+    ),
+    (m, now) => {
+      // First one is the next such day, or today if it already is.
+      const target = WEEKDAYS[m[1].slice(0, 3).toLowerCase()]
+      return { repeat: { unit: 'week', every: 1 }, due: addDays(now, (target - now.getDay() + 7) % 7) }
+    },
+  ],
+]
+
 const PRIORITY_RE = new RegExp(String.raw`(?:^|\s)(!{1,3}|!high|!hi|!med|!medium|!low|!lo|p[1-3])${END}`, 'i')
 const TAG_RE = new RegExp(String.raw`(?:^|\s)#([\p{L}\p{N}_-]{1,24})${END}`, 'u')
 
@@ -82,6 +118,7 @@ export function parseTask(input: string, now = new Date()): ParsedTask {
   let due: string | undefined
   let priority: Priority = 0
   let tag: string | undefined
+  let repeat: Repeat | undefined
 
   text = text.replace(TAG_RE, (_, t: string) => {
     tag = t.toLowerCase()
@@ -93,11 +130,22 @@ export function parseTask(input: string, now = new Date()): ParsedTask {
     return ' '
   })
 
+  for (const [re, resolve] of REPEAT_RULES) {
+    const m = text.match(re)
+    if (!m) continue
+    const found = resolve(m, now)
+    repeat = found.repeat
+    if (found.due) due = toKey(found.due)
+    text = text.replace(re, ' ')
+    break
+  }
+
   for (const [re, resolve] of DATE_RULES) {
     const m = text.match(re)
     if (!m) continue
     const date = resolve(m, now)
     if (!date || Number.isNaN(date.getTime())) continue
+    // A date typed alongside a repeat ("weekly fri") wins over one the repeat implied.
     due = toKey(date)
     text = text.replace(re, ' ')
     break
@@ -105,5 +153,7 @@ export function parseTask(input: string, now = new Date()): ParsedTask {
 
   const title = text.replace(/\s+/g, ' ').trim()
   // If everything was a token (e.g. just "tomorrow"), keep the raw text as the title.
-  return { title: title || input.trim(), due, priority, tag }
+    // Monthly tasks remember their day of the month.
+  if (repeat?.unit === 'month' && due) repeat = { ...repeat, anchor: Number(due.slice(8)) }
+  return { title: title || input.trim(), due, priority, tag, repeat }
 }

@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Task } from '../types'
-import { addDays, toKey } from '../lib/dates'
+import { addDays, toKey, todayKey } from '../lib/dates'
+import { nextDue } from '../lib/repeat'
 
 const STORAGE_KEY = 'daybook.tasks.v1'
+const DAYS_KEY = 'daybook.doneDays.v1'
 
 export const newId = () => 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
 
-export const createTask = (fields: Pick<Task, 'title' | 'priority' | 'due' | 'tag'>): Task => ({
+export const createTask = (fields: Pick<Task, 'title' | 'priority' | 'due' | 'tag' | 'repeat'>): Task => ({
   id: newId(),
   done: false,
   createdAt: Date.now(),
@@ -46,6 +48,23 @@ function load(): Task[] {
   return seed()
 }
 
+const dayOf = (ms: number) => toKey(new Date(ms))
+
+/**
+ * Days on which at least one task was finished, kept apart from the tasks themselves so
+ * clearing or deleting finished tasks doesn't wipe out a streak.
+ */
+function loadDays(tasks: Task[]): string[] {
+  try {
+    const raw = localStorage.getItem(DAYS_KEY)
+    if (raw) return JSON.parse(raw) as string[]
+  } catch {
+    // fall through
+  }
+  // First run with this feature: rebuild what history we can from finished tasks.
+  return [...new Set(tasks.flatMap((t) => (t.done && t.completedAt ? [dayOf(t.completedAt)] : [])))].sort()
+}
+
 export interface Removed {
   task: Task
   index: number
@@ -53,14 +72,26 @@ export interface Removed {
 
 export function useTasks() {
   const [tasks, setTasks] = useState<Task[]>(load)
+  const [doneDays, setDoneDays] = useState<string[]>(() => loadDays(tasks))
+  // Rows call toggle after a short animation, so read the newest list rather than a stale render's.
+  const latest = useRef(tasks)
 
   useEffect(() => {
+    latest.current = tasks
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks))
     } catch {
       // Private mode etc.; the app still works for this session.
     }
   }, [tasks])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(DAYS_KEY, JSON.stringify(doneDays))
+    } catch {
+      // ignore
+    }
+  }, [doneDays])
 
   const add = (task: Task) => setTasks((ts) => [task, ...ts])
 
@@ -76,12 +107,44 @@ export function useTasks() {
       }),
     )
 
-  const toggle = (id: string) =>
+  /**
+   * Checks a task off or back on. Finishing a repeating task also adds its next copy;
+   * unchecking it takes that copy back, as long as it hasn't been finished itself.
+   */
+  const toggle = (id: string) => {
+    const tasks = latest.current
+    const task = tasks.find((t) => t.id === id)
+    if (!task) return
+    const today = todayKey()
+
+    if (!task.done) {
+      const next = task.repeat
+        ? { ...task, id: newId(), due: nextDue(task.repeat, task.due, today), createdAt: Date.now() }
+        : undefined
+      setTasks((ts) => {
+        const updated = ts.map((t) =>
+          t.id === id ? { ...t, done: true, completedAt: Date.now(), nextId: next?.id } : t,
+        )
+        if (next) updated.splice(updated.findIndex((t) => t.id === id) + 1, 0, next)
+        return updated
+      })
+      setDoneDays((days) => (days.includes(today) ? days : [...days, today]))
+      return
+    }
+
+    const spawned = task.nextId ? tasks.find((t) => t.id === task.nextId && !t.done) : undefined
     setTasks((ts) =>
-      ts.map((t) =>
-        t.id === id ? { ...t, done: !t.done, completedAt: t.done ? undefined : Date.now() } : t,
-      ),
+      ts
+        .filter((t) => t.id !== spawned?.id)
+        .map((t) => (t.id === id ? { ...t, done: false, completedAt: undefined, nextId: undefined } : t)),
     )
+    // If that was the only thing finished today, today no longer counts.
+    const stillDoneToday = tasks.some(
+      (t) => t.id !== id && t.done && t.completedAt && dayOf(t.completedAt) === today,
+    )
+    if (task.completedAt && dayOf(task.completedAt) === today && !stillDoneToday)
+      setDoneDays((days) => days.filter((d) => d !== today))
+  }
 
   /** Snapshot of tasks with their positions, so a removal can be undone. */
   const snapshot = (ids: string[]): Removed[] =>
@@ -110,5 +173,5 @@ export function useTasks() {
       return rest
     })
 
-  return { tasks, add, update, updateMany, toggle, snapshot, remove, restore, move }
+  return { tasks, doneDays, add, update, updateMany, toggle, snapshot, remove, restore, move }
 }

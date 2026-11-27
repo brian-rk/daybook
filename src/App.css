@@ -175,6 +175,27 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Streak: lit while today has a finished task, dimmed while it's still waiting on one. */
+.streak {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  animation: enter 220ms var(--ease) both;
+}
+
+.streak.is-pending {
+  color: var(--muted);
+}
+
+.streak-hint {
+  font-weight: 400;
+}
+
 /* ---- Composer ------------------------------------------------------------ */
 
 .composer {
@@ -693,6 +714,20 @@
 
 .meta-due.tone-today {
   color: var(--ink-2);
+}
+
+.meta-repeat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  border-radius: 4px;
+  transition: color 150ms;
+}
+
+button.meta-repeat:hover {
+  color: var(--ink);
+  text-decoration: line-through;
 }
 
 .meta-tag {

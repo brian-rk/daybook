@@ -6,6 +6,8 @@ import { useTheme } from './hooks/useTheme'
 import { addDays, describeDue, fromKey, groupLabel, toKey } from './lib/dates'
 import { themeTransition, transition } from './lib/transition'
 import { focusRow } from './lib/rows'
+import { describeRepeat, firstDue, nextDue } from './lib/repeat'
+import { getStreak } from './lib/streak'
 import type { ParsedTask } from './lib/parse'
 import { Composer } from './components/Composer'
 import { TaskList } from './components/TaskList'
@@ -58,7 +60,7 @@ function useClock() {
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 export default function App() {
-  const { tasks, add, update, updateMany, toggle, snapshot, remove, restore, move } = useTasks()
+  const { tasks, doneDays, add, update, updateMany, toggle, snapshot, remove, restore, move } = useTasks()
   const [theme, setTheme] = useTheme()
   const [view, setViewState] = useState<View>(initialView)
   const [tag, setTag] = useState<string | null>(null)
@@ -133,7 +135,13 @@ export default function App() {
 
   // ---- actions -------------------------------------------------------------
   const handleAdd = (parsed: ParsedTask) => {
-    const task = createTask({ title: parsed.title, priority: parsed.priority, due: parsed.due, tag: parsed.tag })
+    let { due, repeat } = parsed
+    if (repeat) {
+      // Repeating tasks always carry a date; monthly ones remember which day of the month.
+      due = firstDue(repeat, due, today)
+      if (repeat.unit === 'month' && !repeat.anchor) repeat = { ...repeat, anchor: Number(due.slice(8)) }
+    }
+    const task = createTask({ title: parsed.title, priority: parsed.priority, due, tag: parsed.tag, repeat })
     transition(() => add(task))
     const dest = viewOf(task, today)
     if (dest !== view) {
@@ -180,7 +188,23 @@ export default function App() {
     if (task) handleReschedule([task], toKey(addDays(fromKey(today), 1)))
   }
 
-  const handleToggle = (id: string) => transition(() => toggle(id))
+  const handleToggle = (id: string) => {
+    const task = tasks.find((t) => t.id === id)
+    transition(() => toggle(id))
+    // The next copy usually lands in another view, so say where it went.
+    if (task?.repeat && !task.done) {
+      const next = describeDue(nextDue(task.repeat, task.due, today), today).label
+      showToast(`Repeats ${describeRepeat(task.repeat, task.due).toLowerCase()}. Next one: ${next.toLowerCase()}`)
+    }
+  }
+
+  const handleStopRepeat = (id: string) => {
+    const task = tasks.find((t) => t.id === id)
+    if (!task?.repeat) return
+    const repeat = task.repeat
+    transition(() => update(id, { repeat: undefined }))
+    showToast('Stopped repeating', { label: 'Undo', run: () => transition(() => update(id, { repeat })) })
+  }
   const handleUpdate = (id: string, patch: Partial<Task>) => transition(() => update(id, patch))
   const handleMove = (dragId: string, targetId: string, pos: 'before' | 'after') =>
     transition(() => move(dragId, targetId, pos))
@@ -223,6 +247,7 @@ export default function App() {
     today,
     onToggle: handleToggle,
     onDelete: handleDelete,
+    onStopRepeat: handleStopRepeat,
     onSnooze: handleSnooze,
     onGroupAction: handleGroupAction,
     onUpdate: handleUpdate,
@@ -263,7 +288,11 @@ export default function App() {
             <span className="date-month">{month}</span>
           </h1>
 
-          <DayProgress done={completedToday.length} total={completedToday.length + openToday} />
+          <DayProgress
+            done={completedToday.length}
+            total={completedToday.length + openToday}
+            streak={getStreak(doneDays, today)}
+          />
 
           <p className="keys">
             <kbd>N</kbd> new task <span className="keys-gap" /> <kbd>1</kbd> to <kbd>4</kbd> switch view

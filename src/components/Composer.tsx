@@ -1,7 +1,8 @@
 import { useState, type Ref } from 'react'
-import { ArrowBendDownLeft, CalendarBlank, Hash, Plus } from '@phosphor-icons/react'
+import { ArrowBendDownLeft, ArrowsClockwise, CalendarBlank, Hash, Plus } from '@phosphor-icons/react'
 import { parseTask, type ParsedTask } from '../lib/parse'
-import { describeDue } from '../lib/dates'
+import { describeDue, todayKey } from '../lib/dates'
+import { describeRepeat, firstDue } from '../lib/repeat'
 import { PRIORITY_LABELS } from '../lib/priority'
 import { PriorityBars } from './PriorityBars'
 
@@ -17,7 +18,7 @@ export function Composer({ inputRef, defaultDue, defaultTag, onAdd }: Props) {
   const [value, setValue] = useState('')
   const [focused, setFocused] = useState(false)
   const parsed = parseTask(value)
-  const due = parsed.due ?? defaultDue
+  const due = parsed.repeat ? firstDue(parsed.repeat, parsed.due ?? defaultDue, todayKey()) : (parsed.due ?? defaultDue)
   const tag = parsed.tag ?? defaultTag
   const hasText = value.trim().length > 0
 
@@ -66,6 +67,11 @@ export function Composer({ inputRef, defaultDue, defaultTag, onAdd }: Props) {
                 <CalendarBlank /> {describeDue(due).label}
               </span>
             )}
+            {parsed.repeat && (
+              <span className="chip">
+                <ArrowsClockwise /> {describeRepeat(parsed.repeat, due)}
+              </span>
+            )}
             {parsed.priority > 0 && (
               <span className="chip" data-p={parsed.priority}>
                 <PriorityBars level={parsed.priority} /> {PRIORITY_LABELS[parsed.priority]}
@@ -80,7 +86,7 @@ export function Composer({ inputRef, defaultDue, defaultTag, onAdd }: Props) {
         ) : (
           <span className="composer-hint">
             Try <code>Pay rent fri !!! #home</code>. Dates, <code>!</code> to <code>!!!</code> for priority,{' '}
-            <code>#</code> for tags.
+            <code>#</code> for tags, <code>daily</code> or <code>every mon</code> to repeat.
           </span>
         )}
       </div>

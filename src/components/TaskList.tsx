@@ -8,6 +8,7 @@ interface Props {
   onToggle: (id: string) => void
   onDelete: (id: string) => void
   onSnooze: (id: string) => void
+  onStopRepeat: (id: string) => void
   onUpdate: (id: string, patch: Partial<Task>) => void
   onMove: (dragId: string, targetId: string, position: 'before' | 'after') => void
   onTagClick: (tag: string) => void
@@ -19,7 +20,7 @@ interface DropTarget {
   position: 'before' | 'after'
 }
 
-export function TaskList({ groups, today, onToggle, onDelete, onSnooze, onUpdate, onMove, onTagClick, onGroupAction }: Props) {
+export function TaskList({ groups, today, onToggle, onDelete, onSnooze, onStopRepeat, onUpdate, onMove, onTagClick, onGroupAction }: Props) {
   const [dragId, setDragId] = useState<string | null>(null)
   const [target, setTarget] = useState<DropTarget | null>(null)
 
@@ -76,6 +77,7 @@ export function TaskList({ groups, today, onToggle, onDelete, onSnooze, onUpdate
                 onToggle={onToggle}
                 onDelete={onDelete}
                 onSnooze={onSnooze}
+                onStopRepeat={onStopRepeat}
                 onUpdate={onUpdate}
                 onTagClick={onTagClick}
               />
