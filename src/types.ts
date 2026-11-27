@@ -19,5 +19,7 @@ export interface TaskGroup {
   key: string
   label?: string
   tone?: string
+  /** Label for an optional button at the right of the group heading. */
+  action?: string
   tasks: Task[]
 }

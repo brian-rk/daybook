@@ -5,6 +5,7 @@ import { createTask, useTasks } from './hooks/useTasks'
 import { useTheme } from './hooks/useTheme'
 import { addDays, describeDue, fromKey, groupLabel, toKey } from './lib/dates'
 import { themeTransition, transition } from './lib/transition'
+import { focusRow } from './lib/rows'
 import type { ParsedTask } from './lib/parse'
 import { Composer } from './components/Composer'
 import { TaskList } from './components/TaskList'
@@ -57,7 +58,7 @@ function useClock() {
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 export default function App() {
-  const { tasks, add, update, toggle, snapshot, remove, restore, move } = useTasks()
+  const { tasks, add, update, updateMany, toggle, snapshot, remove, restore, move } = useTasks()
   const [theme, setTheme] = useTheme()
   const [view, setViewState] = useState<View>(initialView)
   const [tag, setTag] = useState<string | null>(null)
@@ -110,7 +111,14 @@ export default function App() {
     const list = byView('today')
     const overdue = list.filter((t) => t.due! < today)
     const dueToday = list.filter((t) => t.due === today)
-    if (overdue.length) groups.push({ key: 'overdue', label: 'Overdue', tone: 'overdue', tasks: overdue })
+    if (overdue.length)
+      groups.push({
+        key: 'overdue',
+        label: 'Overdue',
+        tone: 'overdue',
+        action: 'Move to today',
+        tasks: overdue,
+      })
     if (dueToday.length)
       groups.push({ key: 'today', label: overdue.length ? 'Due today' : undefined, tasks: dueToday })
   } else if (view === 'done') {
@@ -152,6 +160,26 @@ export default function App() {
     })
   }
 
+  /** Gives `list` a new due date, with an Undo that puts every old date back. */
+  const handleReschedule = (list: Task[], due: string) => {
+    const before = list.map((t) => ({ id: t.id, patch: { due: t.due } }))
+    transition(() => updateMany(list.map((t) => ({ id: t.id, patch: { due } }))))
+    const where = due === today ? 'today' : describeDue(due, today).label.toLowerCase()
+    showToast(`${list.length === 1 ? 'Moved' : `${plural(list.length, 'task')} moved`} to ${where}`, {
+      label: 'Undo',
+      run: () => transition(() => updateMany(before)),
+    })
+  }
+
+  const handleGroupAction = (key: string) => {
+    if (key === 'overdue') handleReschedule(byView('today').filter((t) => t.due! < today), today)
+  }
+
+  const handleSnooze = (id: string) => {
+    const task = tasks.find((t) => t.id === id)
+    if (task) handleReschedule([task], toKey(addDays(fromKey(today), 1)))
+  }
+
   const handleToggle = (id: string) => transition(() => toggle(id))
   const handleUpdate = (id: string, patch: Partial<Task>) => transition(() => update(id, patch))
   const handleMove = (dragId: string, targetId: string, pos: 'before' | 'after') =>
@@ -166,6 +194,12 @@ export default function App() {
       if (e.key === 'n' || e.key === '/') {
         e.preventDefault()
         composerRef.current?.focus()
+      } else if (e.key === 'j') {
+        e.preventDefault()
+        focusRow(1)
+      } else if (e.key === 'k') {
+        e.preventDefault()
+        focusRow(-1)
       } else if (['1', '2', '3', '4'].includes(e.key)) {
         setView(VIEWS[Number(e.key) - 1].id)
       } else if (e.key === 'Escape' && tag) {
@@ -189,6 +223,8 @@ export default function App() {
     today,
     onToggle: handleToggle,
     onDelete: handleDelete,
+    onSnooze: handleSnooze,
+    onGroupAction: handleGroupAction,
     onUpdate: handleUpdate,
     onMove: handleMove,
     onTagClick: handleTag,
@@ -231,6 +267,9 @@ export default function App() {
 
           <p className="keys">
             <kbd>N</kbd> new task <span className="keys-gap" /> <kbd>1</kbd> to <kbd>4</kbd> switch view
+            <br />
+            <kbd>J</kbd> <kbd>K</kbd> move <span className="keys-gap" /> <kbd>X</kbd> done{' '}
+            <span className="keys-gap" /> <kbd>E</kbd> rename <span className="keys-gap" /> <kbd>S</kbd> snooze
           </p>
         </aside>
 

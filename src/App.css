@@ -484,6 +484,21 @@
   font-variant-numeric: tabular-nums;
 }
 
+.group-action {
+  align-self: center;
+  margin: -4px 8px -4px auto;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--accent);
+  transition: background-color 150ms;
+}
+
+.group-action:hover {
+  background: var(--accent-soft);
+}
+
 .rows {
   list-style: none;
   margin: 0;
@@ -506,6 +521,16 @@
 
 .row:hover {
   background: var(--sunk);
+}
+
+/* Keyboard focus from J/K: a soft fill plus an accent ring. */
+.row:focus {
+  outline: none;
+}
+
+.row:focus-visible {
+  background: var(--sunk);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
 }
 
 .row.is-dragging {

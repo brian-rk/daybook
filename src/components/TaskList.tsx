@@ -7,9 +7,11 @@ interface Props {
   today: string
   onToggle: (id: string) => void
   onDelete: (id: string) => void
+  onSnooze: (id: string) => void
   onUpdate: (id: string, patch: Partial<Task>) => void
   onMove: (dragId: string, targetId: string, position: 'before' | 'after') => void
   onTagClick: (tag: string) => void
+  onGroupAction?: (key: string) => void
 }
 
 interface DropTarget {
@@ -17,7 +19,7 @@ interface DropTarget {
   position: 'before' | 'after'
 }
 
-export function TaskList({ groups, today, onToggle, onDelete, onUpdate, onMove, onTagClick }: Props) {
+export function TaskList({ groups, today, onToggle, onDelete, onSnooze, onUpdate, onMove, onTagClick, onGroupAction }: Props) {
   const [dragId, setDragId] = useState<string | null>(null)
   const [target, setTarget] = useState<DropTarget | null>(null)
 
@@ -55,6 +57,11 @@ export function TaskList({ groups, today, onToggle, onDelete, onUpdate, onMove, 
             <h2 className={`group-head${group.tone ? ` tone-${group.tone}` : ''}`}>
               {group.label}
               <span className="group-count">{group.tasks.length}</span>
+              {group.action && (
+                <button type="button" className="group-action" onClick={() => onGroupAction?.(group.key)}>
+                  {group.action}
+                </button>
+              )}
             </h2>
           )}
           <ul className="rows">
@@ -68,6 +75,7 @@ export function TaskList({ groups, today, onToggle, onDelete, onUpdate, onMove, 
                 dropPosition={target?.id === task.id ? target.position : undefined}
                 onToggle={onToggle}
                 onDelete={onDelete}
+                onSnooze={onSnooze}
                 onUpdate={onUpdate}
                 onTagClick={onTagClick}
               />

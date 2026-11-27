@@ -67,6 +67,15 @@ export function useTasks() {
   const update = (id: string, patch: Partial<Task>) =>
     setTasks((ts) => ts.map((t) => (t.id === id ? { ...t, ...patch } : t)))
 
+  /** Applies several patches in one state update. */
+  const updateMany = (patches: { id: string; patch: Partial<Task> }[]) =>
+    setTasks((ts) =>
+      ts.map((t) => {
+        const hit = patches.find((p) => p.id === t.id)
+        return hit ? { ...t, ...hit.patch } : t
+      }),
+    )
+
   const toggle = (id: string) =>
     setTasks((ts) =>
       ts.map((t) =>
@@ -101,5 +110,5 @@ export function useTasks() {
       return rest
     })
 
-  return { tasks, add, update, toggle, snapshot, remove, restore, move }
+  return { tasks, add, update, updateMany, toggle, snapshot, remove, restore, move }
 }

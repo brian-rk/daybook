@@ -1,7 +1,8 @@
-import { useRef, useState, type CSSProperties, type DragEvent } from 'react'
-import { CalendarBlank, Check, DotsSixVertical, Hash, Trash } from '@phosphor-icons/react'
+import { useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent } from 'react'
+import { CalendarBlank, Check, DotsSixVertical, Hash, SunHorizon, Trash } from '@phosphor-icons/react'
 import type { Priority, Task } from '../types'
-import { describeDue } from '../lib/dates'
+import { addDays, describeDue, fromKey, toKey } from '../lib/dates'
+import { focusNeighbour } from '../lib/rows'
 import { PRIORITY_LABELS } from '../lib/priority'
 import { PriorityBars } from './PriorityBars'
 
@@ -20,6 +21,7 @@ interface Props {
   isDragging: boolean
   onToggle: (id: string) => void
   onDelete: (id: string) => void
+  onSnooze: (id: string) => void
   onUpdate: (id: string, patch: Partial<Task>) => void
   onTagClick: (tag: string) => void
 }
@@ -34,6 +36,7 @@ export function TaskItem({
   isDragging,
   onToggle,
   onDelete,
+  onSnooze,
   onUpdate,
   onTagClick,
 }: Props) {
@@ -41,6 +44,8 @@ export function TaskItem({
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(task.title)
   const dateRef = useRef<HTMLInputElement>(null)
+  const rowRef = useRef<HTMLLIElement>(null)
+  const tomorrow = toKey(addDays(fromKey(today), 1))
 
   // "Today" on a row says nothing the view doesn't already, so only other dates show.
   const due = task.due && task.due !== today ? describeDue(task.due, today) : null
@@ -68,6 +73,29 @@ export function TaskItem({
     setEditing(false)
   }
 
+  /** Keys that act on the focused row: X done, E/Enter rename, S snooze, Delete remove. */
+  const handleRowKey = (e: KeyboardEvent<HTMLLIElement>) => {
+    if (e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey) return
+    const key = e.key.toLowerCase()
+    const leaves = () => focusNeighbour(e.currentTarget)
+    if (key === 'x' || key === ' ') {
+      e.preventDefault()
+      leaves()
+      handleCheck()
+    } else if (key === 'e' || key === 'enter') {
+      e.preventDefault()
+      startEdit()
+    } else if (key === 's' && !task.done && task.due !== tomorrow) {
+      e.preventDefault()
+      leaves()
+      onSnooze(task.id)
+    } else if (key === 'delete' || key === 'backspace') {
+      e.preventDefault()
+      leaves()
+      onDelete(task.id)
+    }
+  }
+
   const cyclePriority = () => onUpdate(task.id, { priority: ((task.priority + 1) % 4) as Priority })
 
   const className = ['row', checked && 'is-checked', isDragging && 'is-dragging', dropPosition && `drop-${dropPosition}`]
@@ -76,7 +104,10 @@ export function TaskItem({
 
   return (
     <li
+      ref={rowRef}
       className={className}
+      tabIndex={-1}
+      onKeyDown={handleRowKey}
       style={{ '--vt': `task-${task.id}` } as CSSProperties}
       draggable={!editing}
       onDragStart={(e) => {
@@ -113,8 +144,11 @@ export function TaskItem({
             onChange={(e) => setDraft(e.target.value)}
             onBlur={commitEdit}
             onKeyDown={(e) => {
+              if (e.key !== 'Enter' && e.key !== 'Escape') return
               if (e.key === 'Enter') commitEdit()
-              if (e.key === 'Escape') setEditing(false)
+              else setEditing(false)
+              // The input unmounts, so give focus back to the row.
+              requestAnimationFrame(() => rowRef.current?.focus())
             }}
           />
         ) : (
@@ -159,6 +193,17 @@ export function TaskItem({
             >
               <PriorityBars level={task.priority} />
             </button>
+            {task.due !== tomorrow && (
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => onSnooze(task.id)}
+                aria-label="Snooze to tomorrow"
+                title="Snooze to tomorrow (S)"
+              >
+                <SunHorizon />
+              </button>
+            )}
             <span className="date-wrap">
               <button
                 type="button"
