@@ -25,6 +25,12 @@
   justify-content: space-between;
 }
 
+.day-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
 .wordmark {
   font-family: var(--display);
   font-weight: 600;

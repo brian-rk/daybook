@@ -161,6 +161,12 @@ export function useTasks() {
       return next
     })
 
+  /** Swaps in a whole new list, e.g. from a backup file. */
+  const replaceAll = (next: Task[], days: string[]) => {
+    setTasks(next)
+    setDoneDays(days)
+  }
+
   /** Moves `dragId` directly before or after `targetId`. */
   const move = (dragId: string, targetId: string, position: 'before' | 'after') =>
     setTasks((ts) => {
@@ -173,5 +179,5 @@ export function useTasks() {
       return rest
     })
 
-  return { tasks, doneDays, add, update, updateMany, toggle, snapshot, remove, restore, move }
+  return { tasks, doneDays, replaceAll, add, update, updateMany, toggle, snapshot, remove, restore, move }
 }

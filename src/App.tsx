@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Hash, IconContext, Moon, Sun, X } from '@phosphor-icons/react'
+import { DownloadSimple, Hash, IconContext, Moon, Sun, UploadSimple, X } from '@phosphor-icons/react'
 import type { Task, TaskGroup, View } from './types'
 import { createTask, useTasks } from './hooks/useTasks'
 import { useTheme } from './hooks/useTheme'
@@ -8,6 +8,7 @@ import { themeTransition, transition } from './lib/transition'
 import { focusRow } from './lib/rows'
 import { describeRepeat, firstDue, nextDue } from './lib/repeat'
 import { getStreak } from './lib/streak'
+import { downloadBackup, parseBackup } from './lib/backup'
 import type { ParsedTask } from './lib/parse'
 import { Composer } from './components/Composer'
 import { TaskList } from './components/TaskList'
@@ -60,12 +61,13 @@ function useClock() {
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 export default function App() {
-  const { tasks, doneDays, add, update, updateMany, toggle, snapshot, remove, restore, move } = useTasks()
+  const { tasks, doneDays, replaceAll, add, update, updateMany, toggle, snapshot, remove, restore, move } = useTasks()
   const [theme, setTheme] = useTheme()
   const [view, setViewState] = useState<View>(initialView)
   const [tag, setTag] = useState<string | null>(null)
   const [toast, setToast] = useState<ToastData | null>(null)
   const composerRef = useRef<HTMLInputElement>(null)
+  const importRef = useRef<HTMLInputElement>(null)
   const toastSeq = useRef(0)
   const now = useClock()
   const today = toKey(now)
@@ -188,6 +190,27 @@ export default function App() {
     if (task) handleReschedule([task], toKey(addDays(fromKey(today), 1)))
   }
 
+  // ---- backup --------------------------------------------------------------
+  const handleExport = () => {
+    downloadBackup({ tasks, doneDays })
+    showToast(`Saved a backup of ${plural(tasks.length, 'task')}`)
+  }
+
+  /** Replaces everything with the file's contents; Undo brings the old list back. */
+  const handleImport = async (file: File) => {
+    try {
+      const backup = parseBackup(await file.text())
+      const before = { tasks, doneDays }
+      transition(() => replaceAll(backup.tasks, backup.doneDays))
+      showToast(`Restored ${plural(backup.tasks.length, 'task')}`, {
+        label: 'Undo',
+        run: () => transition(() => replaceAll(before.tasks, before.doneDays)),
+      })
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Couldn't read that file")
+    }
+  }
+
   const handleToggle = (id: string) => {
     const task = tasks.find((t) => t.id === id)
     transition(() => toggle(id))
@@ -261,25 +284,57 @@ export default function App() {
         <aside className="day">
           <div className="day-top">
             <p className="wordmark">Daybook</p>
-            <button
-              type="button"
-              className="icon-btn theme-btn"
-              onClick={(e) => {
-                const r = e.currentTarget.getBoundingClientRect()
-                themeTransition(
-                  () => setTheme(theme === 'dark' ? 'light' : 'dark'),
-                  r.left + r.width / 2,
-                  r.top + r.height / 2,
-                )
-              }}
-              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-              title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
-            >
-              {/* Keyed so the incoming icon mounts fresh and plays its entrance. */}
-              <span className="theme-icon" key={theme}>
-                {theme === 'dark' ? <Sun /> : <Moon />}
-              </span>
-            </button>
+            <div className="day-tools">
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={handleExport}
+                aria-label="Download a backup"
+                title="Download a backup"
+              >
+                <DownloadSimple />
+              </button>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => importRef.current?.click()}
+                aria-label="Restore from a backup"
+                title="Restore from a backup"
+              >
+                <UploadSimple />
+              </button>
+              <input
+                ref={importRef}
+                type="file"
+                accept="application/json,.json"
+                hidden
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  // Clear it so picking the same file again still fires.
+                  e.target.value = ''
+                  if (file) void handleImport(file)
+                }}
+              />
+              <button
+                type="button"
+                className="icon-btn theme-btn"
+                onClick={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect()
+                  themeTransition(
+                    () => setTheme(theme === 'dark' ? 'light' : 'dark'),
+                    r.left + r.width / 2,
+                    r.top + r.height / 2,
+                  )
+                }}
+                aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+                title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
+              >
+                {/* Keyed so the incoming icon mounts fresh and plays its entrance. */}
+                <span className="theme-icon" key={theme}>
+                  {theme === 'dark' ? <Sun /> : <Moon />}
+                </span>
+              </button>
+            </div>
           </div>
 
           <h1 className="date">
