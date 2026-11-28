@@ -3,6 +3,8 @@ import {
   ArrowRight,
   Broom,
   CalendarCheck,
+  ChartLineUp,
+  Crosshair,
   DownloadSimple,
   Hash,
   IconContext,
@@ -29,6 +31,8 @@ import { DayProgress } from './components/DayProgress'
 import { Toast, type ToastData } from './components/Toast'
 import { CommandPalette, type Command } from './components/CommandPalette'
 import type { OpenFocus } from './components/TaskItem'
+import { WeeklyReview } from './components/WeeklyReview'
+import { FocusMode } from './components/FocusMode'
 import './App.css'
 
 const VIEWS: { id: View; label: string }[] = [
@@ -94,6 +98,9 @@ export default function App() {
   const [toast, setToast] = useState<ToastData | null>(null)
   const [open, setOpen] = useState<{ id: string; focus: OpenFocus } | null>(null)
   const [paletteOpen, setPaletteOpen] = useState(false)
+  const [page, setPage] = useState<'tasks' | 'review'>('tasks')
+  const [reviewOffset, setReviewOffset] = useState(0)
+  const [focusId, setFocusId] = useState<string | null>(null)
   const themeBtnRef = useRef<HTMLButtonElement>(null)
   // Where focus was before the palette opened, so closing it can put focus back.
   const beforePalette = useRef<HTMLElement | null>(null)
@@ -104,6 +111,7 @@ export default function App() {
   const today = toKey(now)
 
   const setView = (next: View) => {
+    if (page === 'review') transition(() => setPage('tasks'))
     if (next === view) return
     transition(() => setViewState(next))
     try {
@@ -290,15 +298,51 @@ export default function App() {
 
   /** Jumps to a task from search: its view, no tag filter hiding it, opened. */
   const handlePickTask = (task: Task) => {
+    if (page !== 'tasks') setPage('tasks')
     if (tag && task.tag !== tag) setTag(null)
     const dest = viewOf(task, today)
     if (dest !== view) setView(dest)
     setOpen({ id: task.id, focus: 'row' })
   }
 
+  // ---- weekly review & focus mode ------------------------------------------
+  const openReview = () => {
+    setReviewOffset(0)
+    transition(() => setPage('review'))
+  }
+  const closeReview = () => transition(() => setPage('tasks'))
+
+  /** Open tasks in the order the current list shows them (Today's list from the Done tab). */
+  const focusQueue = (view === 'done' || page === 'review'
+    ? byView('today')
+    : groups.flatMap((g) => g.tasks)
+  ).filter((t) => !t.done)
+
+  /** Focus on the selected or open task, else the first one in the list. */
+  const startFocus = (id?: string) => {
+    const selected = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('.row')?.dataset.id
+    const start = id ?? selected ?? open?.id ?? focusQueue[0]?.id
+    const task = tasks.find((t) => t.id === start && !t.done) ?? focusQueue[0]
+    if (!task) {
+      showToast('Nothing open to focus on')
+      return
+    }
+    setOpen(null)
+    setFocusId(task.id)
+  }
+
+  const exitFocus = () => {
+    const last = focusId
+    setFocusId(null)
+    // Put the keyboard back on the task you were looking at, if it's still listed.
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`.row[data-id="${last}"]`)?.focus())
+  }
+
   const overdueCount = tasks.filter((t) => !t.done && t.due && t.due < today).length
   const commands: Command[] = [
     { id: 'new', label: 'New task', icon: <Plus />, keys: 'N', run: () => composerRef.current?.focus() },
+    { id: 'focus', label: 'Focus on one task', icon: <Crosshair />, keys: 'F', run: () => startFocus() },
+    { id: 'review', label: 'Weekly review', icon: <ChartLineUp />, keys: 'R', run: openReview },
     ...VIEWS.map((v, i) => ({
       id: `view-${v.id}`,
       label: `Go to ${v.label}`,
@@ -336,6 +380,8 @@ export default function App() {
   // ---- keyboard shortcuts --------------------------------------------------
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Focus mode handles its own keys.
+      if (focusId) return
       // Ctrl/Cmd+K works from anywhere, even while typing.
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
@@ -346,7 +392,21 @@ export default function App() {
       if (paletteOpen) return
       const el = e.target as HTMLElement
       if (el.closest('input, textarea, [contenteditable="true"]') || e.metaKey || e.ctrlKey || e.altKey) return
-      if (e.key === 'n' || e.key === '/') {
+      if (page === 'review' && (e.key === 'Escape' || e.key === 'r')) {
+        e.preventDefault()
+        closeReview()
+      } else if (page === 'review' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        e.preventDefault()
+        setReviewOffset((o) => Math.min(0, o + (e.key === 'ArrowLeft' ? -1 : 1)))
+      } else if (e.key === 'r') {
+        e.preventDefault()
+        openReview()
+      } else if (e.key === 'f') {
+        e.preventDefault()
+        startFocus()
+      } else if (page === 'review' && !['1', '2', '3', '4'].includes(e.key)) {
+        return
+      } else if (e.key === 'n' || e.key === '/') {
         e.preventDefault()
         composerRef.current?.focus()
       } else if (e.key === 'j') {
@@ -465,6 +525,15 @@ export default function App() {
             streak={getStreak(doneDays, today)}
           />
 
+          <button
+            type="button"
+            className={`review-link${page === 'review' ? ' is-active' : ''}`}
+            onClick={page === 'review' ? closeReview : openReview}
+            aria-keyshortcuts="R"
+          >
+            <ChartLineUp /> {page === 'review' ? 'Back to tasks' : 'Weekly review'}
+          </button>
+
           <p className="keys">
             <kbd>{MOD}</kbd> <kbd>K</kbd> search <span className="keys-gap" /> <kbd>N</kbd> new task{' '}
             <span className="keys-gap" /> <kbd>1</kbd> to <kbd>4</kbd> views
@@ -472,78 +541,107 @@ export default function App() {
             <kbd>J</kbd> <kbd>K</kbd> move <span className="keys-gap" /> <kbd>Enter</kbd> open{' '}
             <span className="keys-gap" /> <kbd>X</kbd> done <span className="keys-gap" /> <kbd>E</kbd> rename{' '}
             <span className="keys-gap" /> <kbd>S</kbd> snooze
+            <br />
+            <kbd>F</kbd> focus <span className="keys-gap" /> <kbd>R</kbd> weekly review
           </p>
         </aside>
 
         <main className="work">
-          <Composer
-            inputRef={composerRef}
-            defaultDue={defaultDue}
-            defaultTag={tag ?? undefined}
-            onAdd={handleAdd}
-          />
+          {page === 'review' ? (
+            <WeeklyReview
+              tasks={tasks}
+              doneDays={doneDays}
+              today={today}
+              offset={reviewOffset}
+              onOffset={(o) => setReviewOffset(Math.min(0, o))}
+              onPickTask={handlePickTask}
+              onBack={closeReview}
+            />
+          ) : (
+            <>
+            <Composer
+              inputRef={composerRef}
+              defaultDue={defaultDue}
+              defaultTag={tag ?? undefined}
+              onAdd={handleAdd}
+            />
 
-          <nav className="tabs" aria-label="Views">
-            {VIEWS.map((v, i) => (
-              <button
-                key={v.id}
-                type="button"
-                className={`tab${view === v.id ? ' is-active' : ''}`}
-                aria-current={view === v.id ? 'page' : undefined}
-                aria-keyshortcuts={String(i + 1)}
-                onClick={() => setView(v.id)}
-              >
-                {view === v.id && <span className="tab-pill" aria-hidden="true" />}
-                <span className="tab-label">{v.label}</span>
-                {counts[v.id] > 0 && <span className="tab-count">{counts[v.id]}</span>}
-              </button>
-            ))}
-          </nav>
-
-          {tags.length > 0 && (
-            <div className="tag-bar" role="group" aria-label="Filter by tag">
-              {tags.map((t) => (
+            <nav className="tabs" aria-label="Views">
+              {VIEWS.map((v, i) => (
                 <button
-                  key={t}
+                  key={v.id}
                   type="button"
-                  className={`tag-filter${tag === t ? ' is-active' : ''}`}
-                  aria-pressed={tag === t}
-                  onClick={() => handleTag(t)}
+                  className={`tab${view === v.id ? ' is-active' : ''}`}
+                  aria-current={view === v.id ? 'page' : undefined}
+                  aria-keyshortcuts={String(i + 1)}
+                  onClick={() => setView(v.id)}
                 >
-                  <Hash />
-                  {t}
-                  {tag === t && <X className="tag-x" weight="bold" />}
+                  {view === v.id && <span className="tab-pill" aria-hidden="true" />}
+                  <span className="tab-label">{v.label}</span>
+                  {counts[v.id] > 0 && <span className="tab-count">{counts[v.id]}</span>}
                 </button>
               ))}
-            </div>
-          )}
+            </nav>
 
-          {isEmpty ? (
-            <div className="empty" key={view + (tag ?? '')}>
-              <p className="empty-title">{tag ? `No #${tag} tasks here` : EMPTY[view].title}</p>
-              <p className="empty-body">{EMPTY[view].body}</p>
-            </div>
-          ) : (
-            <TaskList groups={groups} {...listProps} />
-          )}
+            {tags.length > 0 && (
+              <div className="tag-bar" role="group" aria-label="Filter by tag">
+                {tags.map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    className={`tag-filter${tag === t ? ' is-active' : ''}`}
+                    aria-pressed={tag === t}
+                    onClick={() => handleTag(t)}
+                  >
+                    <Hash />
+                    {t}
+                    {tag === t && <X className="tag-x" weight="bold" />}
+                  </button>
+                ))}
+              </div>
+            )}
 
-          {doneSection.length > 0 && (
-            <div className="completed">
-              <TaskList
-                groups={[{ key: 'completed', label: 'Done today', tone: 'done', tasks: doneSection }]}
-                {...listProps}
-              />
-            </div>
-          )}
+            {isEmpty ? (
+              <div className="empty" key={view + (tag ?? '')}>
+                <p className="empty-title">{tag ? `No #${tag} tasks here` : EMPTY[view].title}</p>
+                <p className="empty-body">{EMPTY[view].body}</p>
+              </div>
+            ) : (
+              <TaskList groups={groups} {...listProps} />
+            )}
 
-          {view === 'done' && counts.done > 0 && (
-            <button type="button" className="clear-btn" onClick={handleClearDone}>
-              Clear {plural(counts.done, 'finished task')}
-            </button>
+            {doneSection.length > 0 && (
+              <div className="completed">
+                <TaskList
+                  groups={[{ key: 'completed', label: 'Done today', tone: 'done', tasks: doneSection }]}
+                  {...listProps}
+                />
+              </div>
+            )}
+
+            {view === 'done' && counts.done > 0 && (
+              <button type="button" className="clear-btn" onClick={handleClearDone}>
+                Clear {plural(counts.done, 'finished task')}
+              </button>
+            )}
+            </>
           )}
         </main>
 
         <Toast toast={toast} onClose={closeToast} />
+
+        {focusId && (
+          <FocusMode
+            queue={tasks.some((t) => t.id === focusId && !t.done) && !focusQueue.some((t) => t.id === focusId)
+              ? [tasks.find((t) => t.id === focusId)!, ...focusQueue]
+              : focusQueue}
+            startId={focusId}
+            today={today}
+            onDone={(id) => handleToggle(id)}
+            onEdit={handleEdit}
+            onExit={exitFocus}
+          />
+        )}
 
         {paletteOpen && (
           <CommandPalette

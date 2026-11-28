@@ -156,6 +156,7 @@ export function TaskItem({
   return (
     <li
       ref={rowRef}
+      data-id={task.id}
       className={className}
       tabIndex={-1}
       onKeyDown={handleRowKey}

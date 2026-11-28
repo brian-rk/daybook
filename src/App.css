@@ -1285,3 +1285,546 @@ button.meta-repeat:hover {
     display: none;
   }
 }
+
+/* ---- Weekly review link (sidebar) ----------------------------------------- */
+
+.review-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  margin-top: 18px;
+  padding: 6px 0;
+  font-size: 0.88rem;
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-decoration-color: var(--line-2);
+  text-underline-offset: 4px;
+  transition:
+    color 150ms,
+    text-decoration-color 150ms;
+}
+
+.review-link:hover,
+.review-link.is-active {
+  color: var(--ink);
+  text-decoration-color: currentColor;
+}
+
+/* ---- Weekly review --------------------------------------------------------- */
+
+.review {
+  animation: enter 300ms var(--ease) both;
+}
+
+.review-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 52px;
+}
+
+.review-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px 6px 6px;
+  margin-left: -6px;
+  border-radius: var(--r-control);
+  font-size: 0.9rem;
+  color: var(--ink-2);
+  transition:
+    background-color 150ms,
+    color 150ms;
+}
+
+.review-back:hover {
+  background: var(--sunk);
+  color: var(--ink);
+}
+
+.review-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.review-nav .icon-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+  background: none;
+}
+
+.review-range {
+  min-width: 7.5em;
+  text-align: center;
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.review-title {
+  margin-top: 28px;
+  font-family: var(--display);
+  font-weight: 500;
+  font-size: clamp(2rem, 4vw, 2.9rem);
+  line-height: 1.05;
+  letter-spacing: -0.04em;
+  animation: enter 300ms var(--ease) both;
+}
+
+/* Numbers, not charts: four quiet figures in a row separated by hairlines. */
+.review-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  margin: 32px 0 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.review-stats > div {
+  padding: 18px 0 18px 18px;
+  border-left: 1px solid var(--line);
+}
+
+.review-stats > div:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.review-stats dt {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.review-stats dd {
+  margin: 6px 0 0;
+  font-family: var(--display);
+  font-size: 1.9rem;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.review-stats dd.is-open {
+  color: var(--accent);
+}
+
+.review-of {
+  font-family: var(--text);
+  font-size: 0.95rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+
+.review-tags {
+  margin-top: 16px;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
+.review-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  color: var(--ink-2);
+}
+
+.review-days {
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.review-day {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 16px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  animation: enter 360ms var(--ease) both;
+}
+
+.review-day:nth-child(2) { animation-delay: 30ms; }
+.review-day:nth-child(3) { animation-delay: 60ms; }
+.review-day:nth-child(4) { animation-delay: 90ms; }
+.review-day:nth-child(5) { animation-delay: 120ms; }
+.review-day:nth-child(6) { animation-delay: 150ms; }
+.review-day:nth-child(7) { animation-delay: 180ms; }
+
+.review-date {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding-top: 4px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.review-num {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.review-day.is-today .review-date {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.review-items {
+  display: grid;
+  min-width: 0;
+}
+
+.review-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  margin-left: -8px;
+  padding: 0 8px;
+  border-radius: var(--r-control);
+  text-align: left;
+  color: var(--ink-2);
+  transition: background-color 150ms;
+}
+
+.review-item:hover {
+  background: var(--sunk);
+  color: var(--ink);
+}
+
+.review-item > span:not(.review-dot) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-check {
+  flex: none;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.review-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-inline: 3px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1.5px var(--line-2);
+}
+
+.review-dot.is-overdue {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.review-item.is-planned {
+  color: var(--muted);
+}
+
+.review-none {
+  padding-top: 5px;
+  font-size: 0.88rem;
+  color: var(--muted);
+  opacity: 0.7;
+}
+
+.review-open {
+  display: grid;
+  margin-top: 8px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.review-subhead {
+  margin-bottom: 8px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.review-due {
+  margin-left: auto;
+  padding-left: 12px;
+  font-size: 0.8rem;
+  color: var(--accent);
+  flex: none;
+}
+
+.review-note {
+  margin-top: 36px;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+/* ---- Focus mode ------------------------------------------------------------ */
+
+.focus {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  animation: fade-in 220ms ease-out;
+}
+
+.focus-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 24px clamp(20px, 4vw, 48px);
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.focus-label {
+  font-family: var(--display);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.focus-count {
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.focus-exit {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  padding: 6px 8px;
+  border-radius: var(--r-control);
+  color: var(--muted);
+  font-size: 16px;
+  transition:
+    background-color 150ms,
+    color 150ms;
+}
+
+.focus-exit:hover {
+  background: var(--sunk);
+  color: var(--ink);
+}
+
+.focus-body {
+  width: min(720px, 100% - 40px);
+  margin: auto;
+  padding-bottom: 12vh;
+  animation: focus-in 420ms var(--ease) both;
+  transition:
+    opacity 320ms var(--ease),
+    transform 320ms var(--ease);
+}
+
+.focus-body.is-leaving {
+  opacity: 0;
+  transform: translateY(-10px);
+}
+
+.focus-meta {
+  display: flex;
+  gap: 14px;
+  margin-bottom: 18px;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.focus-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.focus-meta .tone-overdue {
+  color: var(--accent);
+}
+
+.focus-title {
+  font-family: var(--display);
+  font-weight: 500;
+  font-size: clamp(2rem, 5vw, 3.4rem);
+  line-height: 1.08;
+  letter-spacing: -0.04em;
+  overflow-wrap: anywhere;
+}
+
+.focus-body.is-leaving .focus-title {
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+  color: var(--muted);
+}
+
+.focus-notes {
+  max-width: 60ch;
+  margin-top: 20px;
+  font-size: 1.02rem;
+  line-height: 1.6;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+}
+
+.focus-checklist {
+  display: grid;
+  gap: 2px;
+  margin: 24px 0 0;
+  padding: 18px 0 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.focus-check {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 34px;
+  text-align: left;
+  color: var(--ink-2);
+}
+
+.focus-check.is-done {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.focus-check.is-done .check-box {
+  background: var(--ink-2);
+  box-shadow: none;
+}
+
+.focus-check.is-done .check-box svg {
+  opacity: 1;
+}
+
+.focus-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 40px;
+}
+
+/* The one solid button on the screen. */
+.focus-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--bg);
+  font-weight: 600;
+  transition:
+    opacity 150ms,
+    transform 150ms var(--ease);
+}
+
+.focus-done:hover {
+  opacity: 0.88;
+}
+
+.focus-done:active {
+  transform: scale(0.98);
+}
+
+.focus-done kbd,
+.focus-next kbd {
+  margin-left: 4px;
+  border-color: color-mix(in oklch, currentColor 30%, transparent);
+  background: transparent;
+  color: inherit;
+}
+
+.focus-next {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  color: var(--ink-2);
+  transition:
+    background-color 150ms,
+    color 150ms;
+}
+
+.focus-next:hover {
+  background: var(--sunk);
+  color: var(--ink);
+}
+
+.focus-timer {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  margin-left: auto;
+  padding: 0 12px;
+  border-radius: 6px;
+  font-family: var(--mono);
+  font-size: 0.95rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  transition:
+    background-color 150ms,
+    color 150ms;
+}
+
+.focus-timer svg {
+  font-size: 12px;
+}
+
+.focus-timer:hover {
+  background: var(--sunk);
+  color: var(--ink);
+}
+
+.focus-timer.is-paused span {
+  animation: blink 1.4s steps(2, jump-none) infinite;
+}
+
+.focus-clear {
+  text-align: left;
+}
+
+@keyframes focus-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (max-width: 860px) {
+  .review-link {
+    margin-top: 10px;
+  }
+
+  .review-day {
+    grid-template-columns: 56px minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .focus-timer {
+    margin-left: 0;
+  }
+}

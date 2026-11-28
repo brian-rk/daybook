@@ -50,8 +50,9 @@ export function CommandPalette({ commands, tasks, today, onPickTask, onClose }: 
         .slice(0, MAX_TASKS)
     : []
   const items: Item[] = [
-    ...foundTasks.map((task): Item => ({ kind: 'task', task })),
+    // Commands first: there are only a few, and when one matches it's usually what you meant.
     ...foundCommands.map((command): Item => ({ kind: 'command', command })),
+    ...foundTasks.map((task): Item => ({ kind: 'task', task })),
   ]
   const current = Math.min(active, Math.max(0, items.length - 1))
 
@@ -150,16 +151,16 @@ export function CommandPalette({ commands, tasks, today, onPickTask, onClose }: 
         </div>
 
         <ul ref={listRef} id={listId} role="listbox" className="palette-list" aria-label="Results">
-          {foundTasks.length > 0 && (
+          {foundTasks.length > 0 && foundCommands.length > 0 && (
             <li role="presentation" className="palette-heading">
-              Tasks
+              Commands
             </li>
           )}
           {items.map((item, i) =>
-            item.kind === 'command' && i === foundTasks.length && foundTasks.length > 0 ? (
+            item.kind === 'task' && i === foundCommands.length && foundTasks.length > 0 ? (
               [
-                <li key="commands-heading" role="presentation" className="palette-heading">
-                  Commands
+                <li key="tasks-heading" role="presentation" className="palette-heading">
+                  Tasks
                 </li>,
                 renderItem(item, i),
               ]
