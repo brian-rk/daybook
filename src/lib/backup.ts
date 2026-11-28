@@ -1,4 +1,4 @@
-import type { Priority, Repeat, Task } from '../types'
+import type { ChecklistItem, Priority, Repeat, Task } from '../types'
 import { toKey } from './dates'
 
 export interface Backup {
@@ -41,6 +41,15 @@ function readRepeat(v: unknown): Repeat | undefined {
   }
 }
 
+function readChecklist(v: unknown): ChecklistItem[] | undefined {
+  if (!Array.isArray(v)) return undefined
+  const items = v.flatMap((c, i): ChecklistItem[] => {
+    if (!isObj(c) || typeof c.text !== 'string') return []
+    return [{ id: str(c.id) ?? `c${i}`, text: c.text, done: c.done === true }]
+  })
+  return items.length ? items : undefined
+}
+
 /** Keeps only fields the app understands, so a hand-edited or foreign file can't break it. */
 function readTask(v: unknown, seen: Set<string>): Task | null {
   if (!isObj(v)) return null
@@ -59,6 +68,8 @@ function readTask(v: unknown, seen: Set<string>): Task | null {
     due: day(v.due),
     tag: str(v.tag)?.toLowerCase(),
     repeat: readRepeat(v.repeat),
+    notes: str(v.notes),
+    checklist: readChecklist(v.checklist),
     createdAt: num(v.createdAt) ?? Date.now(),
     completedAt: done ? (num(v.completedAt) ?? Date.now()) : undefined,
     nextId: done ? str(v.nextId) : undefined,

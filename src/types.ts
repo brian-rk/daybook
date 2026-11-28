@@ -9,6 +9,12 @@ export interface Repeat {
   anchor?: number
 }
 
+export interface ChecklistItem {
+  id: string
+  text: string
+  done: boolean
+}
+
 export interface Task {
   id: string
   title: string
@@ -18,6 +24,8 @@ export interface Task {
   due?: string
   tag?: string
   repeat?: Repeat
+  notes?: string
+  checklist?: ChecklistItem[]
   createdAt: number
   completedAt?: number
   /** For a finished repeating task: the id of the copy it spawned, so unchecking can take it back. */

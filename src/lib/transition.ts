@@ -11,7 +11,10 @@ export function transition(update: () => void): ViewTransition | undefined {
     update()
     return undefined
   }
-  return document.startViewTransition(() => flushSync(update))
+  const vt = document.startViewTransition(() => flushSync(update))
+  // A newer transition skips this one; the state update still happens, so the rejection is noise.
+  vt.ready.catch(() => {})
+  return vt
 }
 
 /**

@@ -1,11 +1,22 @@
-import { useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent } from 'react'
-import { ArrowsClockwise, CalendarBlank, Check, DotsSixVertical, Hash, SunHorizon, Trash } from '@phosphor-icons/react'
+import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent } from 'react'
+import {
+  ArrowsClockwise,
+  CalendarBlank,
+  Check,
+  DotsSixVertical,
+  Hash,
+  ListChecks,
+  Note,
+  SunHorizon,
+  Trash,
+} from '@phosphor-icons/react'
 import type { Priority, Task } from '../types'
 import { addDays, describeDue, fromKey, toKey } from '../lib/dates'
 import { focusNeighbour } from '../lib/rows'
 import { describeRepeat } from '../lib/repeat'
 import { PRIORITY_LABELS } from '../lib/priority'
 import { PriorityBars } from './PriorityBars'
+import { TaskDetails } from './TaskDetails'
 
 export interface DragHandlers {
   onDragStart: (id: string) => void
@@ -26,7 +37,16 @@ interface Props {
   onStopRepeat: (id: string) => void
   onUpdate: (id: string, patch: Partial<Task>) => void
   onTagClick: (tag: string) => void
+  /** Open means the title is editable and notes and checklist show underneath. */
+  open?: OpenFocus
+  onOpen: (id: string, focus: OpenFocus) => void
+  onClose: () => void
+  /** Saves without a View Transition (typing). */
+  onEdit: (id: string, patch: Partial<Task>) => void
 }
+
+/** What takes focus when a task opens. */
+export type OpenFocus = 'title' | 'notes' | 'row'
 
 const COMPLETE_DELAY = 380
 
@@ -42,10 +62,13 @@ export function TaskItem({
   onStopRepeat,
   onUpdate,
   onTagClick,
+  open,
+  onOpen,
+  onClose,
+  onEdit,
 }: Props) {
   const [completing, setCompleting] = useState(false)
-  const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState(task.title)
+  const expanded = open !== undefined
   const dateRef = useRef<HTMLInputElement>(null)
   const rowRef = useRef<HTMLLIElement>(null)
   const tomorrow = toKey(addDays(fromKey(today), 1))
@@ -65,18 +88,32 @@ export function TaskItem({
     window.setTimeout(() => onToggle(task.id), COMPLETE_DELAY)
   }
 
-  const startEdit = () => {
-    setDraft(task.title)
-    setEditing(true)
+  const close = () => {
+    onClose()
+    // The fields unmount, so give focus back to the row.
+    requestAnimationFrame(() => rowRef.current?.focus())
   }
 
-  const commitEdit = () => {
-    const title = draft.trim()
-    if (title && title !== task.title) onUpdate(task.id, { title })
-    setEditing(false)
-  }
+  // Opened from search: bring the row into view and put the keyboard on it.
+  useEffect(() => {
+    if (open !== 'row') return
+    rowRef.current?.focus({ preventScroll: true })
+    rowRef.current?.scrollIntoView({ block: 'center' })
+  }, [open])
 
-  /** Keys that act on the focused row: X done, E/Enter rename, S snooze, Delete remove. */
+  // While open, clicking anywhere else closes it (the palette and toasts don't count).
+  useEffect(() => {
+    if (!expanded) return
+    const onDown = (e: PointerEvent) => {
+      const target = e.target as Element
+      if (rowRef.current?.contains(target) || target.closest('.palette, .toast')) return
+      onClose()
+    }
+    document.addEventListener('pointerdown', onDown)
+    return () => document.removeEventListener('pointerdown', onDown)
+  }, [expanded, onClose])
+
+  /** Keys that act on the focused row: X done, Enter open, E rename, S snooze, Delete remove, Esc close. */
   const handleRowKey = (e: KeyboardEvent<HTMLLIElement>) => {
     if (e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey) return
     const key = e.key.toLowerCase()
@@ -85,9 +122,16 @@ export function TaskItem({
       e.preventDefault()
       leaves()
       handleCheck()
-    } else if (key === 'e' || key === 'enter') {
+    } else if (key === 'enter') {
       e.preventDefault()
-      startEdit()
+      if (expanded) onClose()
+      else onOpen(task.id, 'notes')
+    } else if (key === 'e') {
+      e.preventDefault()
+      onOpen(task.id, 'title')
+    } else if (key === 'escape' && expanded) {
+      e.preventDefault()
+      onClose()
     } else if (key === 's' && !task.done && task.due !== tomorrow) {
       e.preventDefault()
       leaves()
@@ -101,7 +145,11 @@ export function TaskItem({
 
   const cyclePriority = () => onUpdate(task.id, { priority: ((task.priority + 1) % 4) as Priority })
 
-  const className = ['row', checked && 'is-checked', isDragging && 'is-dragging', dropPosition && `drop-${dropPosition}`]
+  const done = task.checklist?.filter((c) => c.done).length ?? 0
+  const total = task.checklist?.length ?? 0
+  const showMeta = due || task.tag || task.repeat || task.priority > 0 || (!expanded && (task.notes || total))
+
+  const className = ['row', expanded && 'is-open', checked && 'is-checked', isDragging && 'is-dragging', dropPosition && `drop-${dropPosition}`]
     .filter(Boolean)
     .join(' ')
 
@@ -112,7 +160,7 @@ export function TaskItem({
       tabIndex={-1}
       onKeyDown={handleRowKey}
       style={{ '--vt': `task-${task.id}` } as CSSProperties}
-      draggable={!editing}
+      draggable={!expanded}
       onDragStart={(e) => {
         e.dataTransfer.effectAllowed = 'move'
         e.dataTransfer.setData('text/plain', task.id)
@@ -138,29 +186,21 @@ export function TaskItem({
       </button>
 
       <div className="row-body">
-        {editing ? (
-          <input
-            className="row-edit"
-            value={draft}
-            autoFocus
-            aria-label="Task name"
-            onChange={(e) => setDraft(e.target.value)}
-            onBlur={commitEdit}
-            onKeyDown={(e) => {
-              if (e.key !== 'Enter' && e.key !== 'Escape') return
-              if (e.key === 'Enter') commitEdit()
-              else setEditing(false)
-              // The input unmounts, so give focus back to the row.
-              requestAnimationFrame(() => rowRef.current?.focus())
-            }}
+        {expanded ? (
+          <TitleField
+            title={task.title}
+            autoFocus={open === 'title'}
+            onCommit={(title) => onUpdate(task.id, { title })}
+            onNext={() => rowRef.current?.querySelector<HTMLElement>('.details-notes')?.focus()}
+            onCancel={close}
           />
         ) : (
-          <p className="row-title" onDoubleClick={startEdit}>
+          <button type="button" className="row-title" aria-expanded={false} onClick={() => onOpen(task.id, 'notes')}>
             <span>{task.title}</span>
-          </p>
+          </button>
         )}
 
-        {(due || task.tag || task.repeat || task.priority > 0) && (
+        {showMeta && (
           <div className="row-meta">
             {task.priority > 0 && (
               <span className="meta-priority" data-p={task.priority}>
@@ -189,6 +229,17 @@ export function TaskItem({
                   <ArrowsClockwise /> {describeRepeat(task.repeat, task.due)}
                 </button>
               ))}
+            {!expanded && total > 0 && (
+              <span className={`meta-checklist${done === total ? ' is-complete' : ''}`}>
+                <ListChecks /> {done}/{total}
+              </span>
+            )}
+            {!expanded && task.notes && (
+              <span className="meta-notes" title="Has notes">
+                <Note />
+                <span className="sr-only">Has notes</span>
+              </span>
+            )}
             {task.tag && (
               <button type="button" className="meta-tag" onClick={() => onTagClick(task.tag!)}>
                 <Hash />
@@ -196,6 +247,15 @@ export function TaskItem({
               </button>
             )}
           </div>
+        )}
+
+        {expanded && (
+          <TaskDetails
+            task={task}
+            focusNotes={open === 'notes'}
+            onEdit={(patch) => onEdit(task.id, patch)}
+            onClose={close}
+          />
         )}
       </div>
 
@@ -256,5 +316,47 @@ export function TaskItem({
         </button>
       </div>
     </li>
+  )
+}
+
+interface TitleFieldProps {
+  title: string
+  autoFocus: boolean
+  onCommit: (title: string) => void
+  /** Enter: save and move on to the notes. */
+  onNext: () => void
+  onCancel: () => void
+}
+
+/** The open task's title. Mounts fresh each time the task opens, so the draft starts from the saved title. */
+function TitleField({ title, autoFocus, onCommit, onNext, onCancel }: TitleFieldProps) {
+  const [draft, setDraft] = useState(title)
+
+  const commit = () => {
+    const next = draft.trim()
+    if (next && next !== title) onCommit(next)
+    else setDraft(title)
+  }
+
+  return (
+    <input
+      className="row-edit"
+      value={draft}
+      autoFocus={autoFocus}
+      aria-label="Task name"
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault()
+          commit()
+          onNext()
+        } else if (e.key === 'Escape') {
+          e.preventDefault()
+          setDraft(title)
+          onCancel()
+        }
+      }}
+    />
   )
 }

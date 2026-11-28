@@ -1,5 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
-import { DownloadSimple, Hash, IconContext, Moon, Sun, UploadSimple, X } from '@phosphor-icons/react'
+import {
+  ArrowRight,
+  Broom,
+  CalendarCheck,
+  DownloadSimple,
+  Hash,
+  IconContext,
+  MagnifyingGlass,
+  Moon,
+  Plus,
+  Sun,
+  UploadSimple,
+  X,
+} from '@phosphor-icons/react'
 import type { Task, TaskGroup, View } from './types'
 import { createTask, useTasks } from './hooks/useTasks'
 import { useTheme } from './hooks/useTheme'
@@ -14,6 +27,8 @@ import { Composer } from './components/Composer'
 import { TaskList } from './components/TaskList'
 import { DayProgress } from './components/DayProgress'
 import { Toast, type ToastData } from './components/Toast'
+import { CommandPalette, type Command } from './components/CommandPalette'
+import type { OpenFocus } from './components/TaskItem'
 import './App.css'
 
 const VIEWS: { id: View; label: string }[] = [
@@ -58,6 +73,17 @@ function useClock() {
   return now
 }
 
+const MOD = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘' : 'Ctrl'
+
+/**
+ * A label used mid-sentence: "Tomorrow" → "tomorrow", "Daily" → "daily",
+ * but names keep their capitals ("Every Fri", "Dec 4", "Monday").
+ */
+const inSentence = (label: string) =>
+  /^(today|tomorrow|yesterday|daily|weekdays|weekly|monthly|every)\b/i.test(label)
+    ? label[0].toLowerCase() + label.slice(1)
+    : label
+
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 export default function App() {
@@ -66,6 +92,11 @@ export default function App() {
   const [view, setViewState] = useState<View>(initialView)
   const [tag, setTag] = useState<string | null>(null)
   const [toast, setToast] = useState<ToastData | null>(null)
+  const [open, setOpen] = useState<{ id: string; focus: OpenFocus } | null>(null)
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const themeBtnRef = useRef<HTMLButtonElement>(null)
+  // Where focus was before the palette opened, so closing it can put focus back.
+  const beforePalette = useRef<HTMLElement | null>(null)
   const composerRef = useRef<HTMLInputElement>(null)
   const importRef = useRef<HTMLInputElement>(null)
   const toastSeq = useRef(0)
@@ -148,7 +179,7 @@ export default function App() {
     const dest = viewOf(task, today)
     if (dest !== view) {
       const label = VIEWS.find((v) => v.id === dest)!.label
-      const when = task.due ? ` for ${describeDue(task.due, today).label.toLowerCase()}` : ''
+      const when = task.due ? ` for ${inSentence(describeDue(task.due, today).label)}` : ''
       showToast(`Added to ${label}${when}`, { label: 'Show', run: () => setView(dest) })
     }
   }
@@ -174,7 +205,7 @@ export default function App() {
   const handleReschedule = (list: Task[], due: string) => {
     const before = list.map((t) => ({ id: t.id, patch: { due: t.due } }))
     transition(() => updateMany(list.map((t) => ({ id: t.id, patch: { due } }))))
-    const where = due === today ? 'today' : describeDue(due, today).label.toLowerCase()
+    const where = due === today ? 'today' : inSentence(describeDue(due, today).label)
     showToast(`${list.length === 1 ? 'Moved' : `${plural(list.length, 'task')} moved`} to ${where}`, {
       label: 'Undo',
       run: () => transition(() => updateMany(before)),
@@ -217,7 +248,7 @@ export default function App() {
     // The next copy usually lands in another view, so say where it went.
     if (task?.repeat && !task.done) {
       const next = describeDue(nextDue(task.repeat, task.due, today), today).label
-      showToast(`Repeats ${describeRepeat(task.repeat, task.due).toLowerCase()}. Next one: ${next.toLowerCase()}`)
+      showToast(`Repeats ${inSentence(describeRepeat(task.repeat, task.due))}. Next one: ${inSentence(next)}`)
     }
   }
 
@@ -229,6 +260,75 @@ export default function App() {
     showToast('Stopped repeating', { label: 'Undo', run: () => transition(() => update(id, { repeat })) })
   }
   const handleUpdate = (id: string, patch: Partial<Task>) => transition(() => update(id, patch))
+  /** Typing in notes or a checklist: no View Transition per keystroke. */
+  const handleEdit = (id: string, patch: Partial<Task>) => update(id, patch)
+  const handleOpen = (id: string, focus: OpenFocus) => transition(() => setOpen({ id, focus }))
+  const handleClose = () => transition(() => setOpen(null))
+
+  const toggleTheme = () => {
+    const r = themeBtnRef.current?.getBoundingClientRect()
+    themeTransition(
+      () => setTheme(theme === 'dark' ? 'light' : 'dark'),
+      r ? r.left + r.width / 2 : innerWidth / 2,
+      r ? r.top + r.height / 2 : 0,
+    )
+  }
+
+  // ---- command palette -----------------------------------------------------
+  const openPalette = () => {
+    beforePalette.current = document.activeElement as HTMLElement | null
+    setPaletteOpen(true)
+  }
+
+  const closePalette = () => {
+    setPaletteOpen(false)
+    // Put focus back, unless the command that ran already moved it somewhere.
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) beforePalette.current?.focus()
+    })
+  }
+
+  /** Jumps to a task from search: its view, no tag filter hiding it, opened. */
+  const handlePickTask = (task: Task) => {
+    if (tag && task.tag !== tag) setTag(null)
+    const dest = viewOf(task, today)
+    if (dest !== view) setView(dest)
+    setOpen({ id: task.id, focus: 'row' })
+  }
+
+  const overdueCount = tasks.filter((t) => !t.done && t.due && t.due < today).length
+  const commands: Command[] = [
+    { id: 'new', label: 'New task', icon: <Plus />, keys: 'N', run: () => composerRef.current?.focus() },
+    ...VIEWS.map((v, i) => ({
+      id: `view-${v.id}`,
+      label: `Go to ${v.label}`,
+      icon: <ArrowRight />,
+      keys: String(i + 1),
+      run: () => setView(v.id),
+    })),
+    ...(overdueCount
+      ? [
+          {
+            id: 'overdue',
+            label: `Move ${plural(overdueCount, 'overdue task')} to today`,
+            icon: <CalendarCheck />,
+            run: () => handleGroupAction('overdue'),
+          },
+        ]
+      : []),
+    ...(counts.done
+      ? [{ id: 'clear', label: `Clear ${plural(counts.done, 'finished task')}`, icon: <Broom />, run: handleClearDone }]
+      : []),
+    ...(tag ? [{ id: 'untag', label: `Stop filtering by #${tag}`, icon: <X />, run: () => handleTag(null) }] : []),
+    {
+      id: 'theme',
+      label: theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode',
+      icon: theme === 'dark' ? <Sun /> : <Moon />,
+      run: toggleTheme,
+    },
+    { id: 'export', label: 'Download a backup', icon: <DownloadSimple />, run: handleExport },
+    { id: 'import', label: 'Restore from a backup', icon: <UploadSimple />, run: () => importRef.current?.click() },
+  ]
   const handleMove = (dragId: string, targetId: string, pos: 'before' | 'after') =>
     transition(() => move(dragId, targetId, pos))
   const handleTag = (next: string | null) => transition(() => setTag((cur) => (cur === next ? null : next)))
@@ -236,6 +336,14 @@ export default function App() {
   // ---- keyboard shortcuts --------------------------------------------------
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Ctrl/Cmd+K works from anywhere, even while typing.
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        if (paletteOpen) closePalette()
+        else openPalette()
+        return
+      }
+      if (paletteOpen) return
       const el = e.target as HTMLElement
       if (el.closest('input, textarea, [contenteditable="true"]') || e.metaKey || e.ctrlKey || e.altKey) return
       if (e.key === 'n' || e.key === '/') {
@@ -276,6 +384,10 @@ export default function App() {
     onUpdate: handleUpdate,
     onMove: handleMove,
     onTagClick: handleTag,
+    open,
+    onOpen: handleOpen,
+    onClose: handleClose,
+    onEdit: handleEdit,
   }
 
   return (
@@ -285,6 +397,16 @@ export default function App() {
           <div className="day-top">
             <p className="wordmark">Daybook</p>
             <div className="day-tools">
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={openPalette}
+                aria-label="Search and commands"
+                aria-keyshortcuts="Control+K Meta+K"
+                title={`Search and commands (${MOD} K)`}
+              >
+                <MagnifyingGlass />
+              </button>
               <button
                 type="button"
                 className="icon-btn"
@@ -317,15 +439,9 @@ export default function App() {
               />
               <button
                 type="button"
+                ref={themeBtnRef}
                 className="icon-btn theme-btn"
-                onClick={(e) => {
-                  const r = e.currentTarget.getBoundingClientRect()
-                  themeTransition(
-                    () => setTheme(theme === 'dark' ? 'light' : 'dark'),
-                    r.left + r.width / 2,
-                    r.top + r.height / 2,
-                  )
-                }}
+                onClick={toggleTheme}
                 aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
                 title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
               >
@@ -350,10 +466,12 @@ export default function App() {
           />
 
           <p className="keys">
-            <kbd>N</kbd> new task <span className="keys-gap" /> <kbd>1</kbd> to <kbd>4</kbd> switch view
+            <kbd>{MOD}</kbd> <kbd>K</kbd> search <span className="keys-gap" /> <kbd>N</kbd> new task{' '}
+            <span className="keys-gap" /> <kbd>1</kbd> to <kbd>4</kbd> views
             <br />
-            <kbd>J</kbd> <kbd>K</kbd> move <span className="keys-gap" /> <kbd>X</kbd> done{' '}
-            <span className="keys-gap" /> <kbd>E</kbd> rename <span className="keys-gap" /> <kbd>S</kbd> snooze
+            <kbd>J</kbd> <kbd>K</kbd> move <span className="keys-gap" /> <kbd>Enter</kbd> open{' '}
+            <span className="keys-gap" /> <kbd>X</kbd> done <span className="keys-gap" /> <kbd>E</kbd> rename{' '}
+            <span className="keys-gap" /> <kbd>S</kbd> snooze
           </p>
         </aside>
 
@@ -426,6 +544,16 @@ export default function App() {
         </main>
 
         <Toast toast={toast} onClose={closeToast} />
+
+        {paletteOpen && (
+          <CommandPalette
+            commands={commands}
+            tasks={tasks}
+            today={today}
+            onPickTask={handlePickTask}
+            onClose={closePalette}
+          />
+        )}
       </div>
     </IconContext.Provider>
   )

@@ -29,7 +29,7 @@ function seed(): Task[] {
   })
   return [
     t('Add a task by typing “Call mom tomorrow !! #family” above', { due: day(0) }, 1),
-    t('Double-click a task to rename it', { due: day(0), tag: 'tips' }, 2),
+    t('Click a task to add notes or a checklist', { due: day(0), tag: 'tips' }, 2),
     t('Drag a task to move it up or down', { due: day(0), priority: 1, tag: 'tips' }, 3),
     t('Water the plants', { due: day(1), tag: 'home' }, 4),
     t('Send the portfolio link to Amara', { due: day(3), priority: 3, tag: 'work' }, 5),
@@ -119,7 +119,14 @@ export function useTasks() {
 
     if (!task.done) {
       const next = task.repeat
-        ? { ...task, id: newId(), due: nextDue(task.repeat, task.due, today), createdAt: Date.now() }
+        ? {
+            ...task,
+            id: newId(),
+            due: nextDue(task.repeat, task.due, today),
+            createdAt: Date.now(),
+            // The next round starts with its checklist unticked.
+            checklist: task.checklist?.map((c) => ({ ...c, done: false })),
+          }
         : undefined
       setTasks((ts) => {
         const updated = ts.map((t) =>

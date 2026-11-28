@@ -1,6 +1,6 @@
 import { useState, type DragEvent } from 'react'
 import type { Task, TaskGroup } from '../types'
-import { TaskItem, type DragHandlers } from './TaskItem'
+import { TaskItem, type DragHandlers, type OpenFocus } from './TaskItem'
 
 interface Props {
   groups: TaskGroup[]
@@ -13,6 +13,10 @@ interface Props {
   onMove: (dragId: string, targetId: string, position: 'before' | 'after') => void
   onTagClick: (tag: string) => void
   onGroupAction?: (key: string) => void
+  open: { id: string; focus: OpenFocus } | null
+  onOpen: (id: string, focus: OpenFocus) => void
+  onClose: () => void
+  onEdit: (id: string, patch: Partial<Task>) => void
 }
 
 interface DropTarget {
@@ -20,7 +24,22 @@ interface DropTarget {
   position: 'before' | 'after'
 }
 
-export function TaskList({ groups, today, onToggle, onDelete, onSnooze, onStopRepeat, onUpdate, onMove, onTagClick, onGroupAction }: Props) {
+export function TaskList({
+  groups,
+  today,
+  onToggle,
+  onDelete,
+  onSnooze,
+  onStopRepeat,
+  onUpdate,
+  onMove,
+  onTagClick,
+  onGroupAction,
+  open,
+  onOpen,
+  onClose,
+  onEdit,
+}: Props) {
   const [dragId, setDragId] = useState<string | null>(null)
   const [target, setTarget] = useState<DropTarget | null>(null)
 
@@ -80,6 +99,10 @@ export function TaskList({ groups, today, onToggle, onDelete, onSnooze, onStopRe
                 onStopRepeat={onStopRepeat}
                 onUpdate={onUpdate}
                 onTagClick={onTagClick}
+                open={open?.id === task.id ? open.focus : undefined}
+                onOpen={onOpen}
+                onClose={onClose}
+                onEdit={onEdit}
               />
             ))}
           </ul>
